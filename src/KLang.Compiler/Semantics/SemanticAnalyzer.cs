@@ -4,14 +4,35 @@ using KLang.Compiler.Ast;
 namespace KLang.Compiler.Semantics;
 
 /// <summary>
-/// Performs initial semantic analysis on KLang expressions.
+/// Performs semantic analysis on KLang expressions.
 /// </summary>
 public static class SemanticAnalyzer
 {
+    /// <summary>
+    /// Infers the type of an expression without returning diagnostics.
+    /// </summary>
     public static SemanticType InferType(ExpressionNode expression)
+    {
+        return Analyze(expression).Type;
+    }
+
+    /// <summary>
+    /// Analyzes an expression and returns its inferred type and diagnostics.
+    /// </summary>
+    public static ExpressionAnalysisResult Analyze(ExpressionNode expression)
     {
         ArgumentNullException.ThrowIfNull(expression);
 
+        var diagnostics = new List<SemanticDiagnostic>();
+        var type = AnalyzeExpression(expression, diagnostics);
+
+        return new ExpressionAnalysisResult(type, diagnostics);
+    }
+
+    private static SemanticType AnalyzeExpression(
+        ExpressionNode expression,
+        List<SemanticDiagnostic> diagnostics)
+    {
         return expression switch
         {
             IntegerLiteralExpressionNode =>
@@ -27,21 +48,25 @@ public static class SemanticAnalyzer
                 SemanticType.Unknown,
 
             UnaryExpressionNode unary =>
-                InferUnaryType(unary),
+                AnalyzeUnary(unary, diagnostics),
 
             BinaryExpressionNode binary =>
-                InferBinaryType(binary),
+                AnalyzeBinary(binary, diagnostics),
 
-            _ => SemanticType.Unknown
+            _ =>
+                SemanticType.Unknown
         };
     }
 
-    private static SemanticType InferUnaryType(
-        UnaryExpressionNode expression)
+    private static SemanticType AnalyzeUnary(
+        UnaryExpressionNode expression,
+        List<SemanticDiagnostic> diagnostics)
     {
-        var operandType = InferType(expression.Operand);
+        var operandType = AnalyzeExpression(
+            expression.Operand,
+            diagnostics);
 
-        return (expression.Operator, operandType) switch
+        var result = (expression.Operator, operandType) switch
         {
             ("+" or "-", SemanticType.Integer) =>
                 SemanticType.Integer,
@@ -51,45 +76,77 @@ public static class SemanticAnalyzer
 
             _ => SemanticType.Unknown
         };
+
+        if (result == SemanticType.Unknown &&
+            operandType != SemanticType.Unknown)
+        {
+            diagnostics.Add(new SemanticDiagnostic(
+                "SEM002",
+                $"Unary operator '{expression.Operator}' cannot be applied to operand of type {operandType}."));
+        }
+
+        return result;
     }
 
-    private static SemanticType InferBinaryType(
-        BinaryExpressionNode expression)
+    private static SemanticType AnalyzeBinary(
+        BinaryExpressionNode expression,
+        List<SemanticDiagnostic> diagnostics)
     {
-        var leftType = InferType(expression.Left);
-        var rightType = InferType(expression.Right);
+        var leftType = AnalyzeExpression(
+            expression.Left,
+            diagnostics);
 
-        // Arithmetic operators require integer operands.
+        var rightType = AnalyzeExpression(
+            expression.Right,
+            diagnostics);
+
+        var result = InferBinaryResult(
+            expression.Operator,
+            leftType,
+            rightType);
+
+        if (result == SemanticType.Unknown &&
+            leftType != SemanticType.Unknown &&
+            rightType != SemanticType.Unknown)
+        {
+            diagnostics.Add(new SemanticDiagnostic(
+                "SEM001",
+                $"Binary operator '{expression.Operator}' cannot be applied to operands of type {leftType} and {rightType}."));
+        }
+
+        return result;
+    }
+
+    private static SemanticType InferBinaryResult(
+        string op,
+        SemanticType leftType,
+        SemanticType rightType)
+    {
         if (leftType == SemanticType.Integer &&
             rightType == SemanticType.Integer)
         {
-            return expression.Operator switch
+            return op switch
             {
                 "+" or "-" or "*" or "/" or "%" =>
                     SemanticType.Integer,
 
-                "<" or "<=" or ">" or ">=" =>
-                    SemanticType.Boolean,
-
-                "==" or "!=" =>
+                "<" or "<=" or ">" or ">=" or "==" or "!=" =>
                     SemanticType.Boolean,
 
                 _ => SemanticType.Unknown
             };
         }
 
-        // Equality is supported for matching known types.
-        if (expression.Operator is "==" or "!=" &&
+        if (op is "==" or "!=" &&
             leftType == rightType &&
             leftType is SemanticType.String or SemanticType.Boolean)
         {
             return SemanticType.Boolean;
         }
 
-        // Logical operators require Boolean operands.
         if (leftType == SemanticType.Boolean &&
             rightType == SemanticType.Boolean &&
-            expression.Operator is "&&" or "||")
+            op is "&&" or "||")
         {
             return SemanticType.Boolean;
         }

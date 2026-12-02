@@ -152,6 +152,120 @@ public sealed class SemanticAnalyzerTests
     }
 
 
+    [Fact]
+    public void ExpressionAnalysisResult_WithNoDiagnostics_IsValid()
+    {
+        var result = new ExpressionAnalysisResult(
+            SemanticType.Integer,
+            []);
+
+        Assert.True(result.IsValid);
+    }
+
+    [Fact]
+    public void ExpressionAnalysisResult_WithDiagnostics_IsInvalid()
+    {
+        var result = new ExpressionAnalysisResult(
+            SemanticType.Unknown,
+            [
+                new SemanticDiagnostic(
+                    "SEM001",
+                    "Invalid operands.")
+            ]);
+
+        Assert.False(result.IsValid);
+    }
+
+
+    [Fact]
+    public void Analyze_InvalidArithmeticOperands_ReturnsDiagnostic()
+    {
+        var expression = new BinaryExpressionNode(
+            new IntegerLiteralExpressionNode(10),
+            "+",
+            new BooleanLiteralExpressionNode(true));
+
+        var result = SemanticAnalyzer.Analyze(expression);
+
+        Assert.Equal(SemanticType.Unknown, result.Type);
+        Assert.False(result.IsValid);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+
+        Assert.Equal("SEM001", diagnostic.Code);
+        Assert.Contains("+", diagnostic.Message);
+        Assert.Contains("Integer", diagnostic.Message);
+        Assert.Contains("Boolean", diagnostic.Message);
+    }
+
+    [Fact]
+    public void Analyze_ValidArithmeticExpression_ReturnsIntegerWithoutDiagnostics()
+    {
+        var expression = new BinaryExpressionNode(
+            new IntegerLiteralExpressionNode(10),
+            "+",
+            new IntegerLiteralExpressionNode(20));
+
+        var result = SemanticAnalyzer.Analyze(expression);
+
+        Assert.Equal(SemanticType.Integer, result.Type);
+        Assert.True(result.IsValid);
+        Assert.Empty(result.Diagnostics);
+    }
+
+    [Fact]
+    public void Analyze_InvalidUnaryOperand_ReturnsDiagnostic()
+    {
+        var expression = new UnaryExpressionNode(
+            "!",
+            new IntegerLiteralExpressionNode(42));
+
+        var result = SemanticAnalyzer.Analyze(expression);
+
+        Assert.Equal(SemanticType.Unknown, result.Type);
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Diagnostics, d => d.Code == "SEM002");
+    }
+
+    [Theory]
+    [InlineData("\"hello\" + 10;", "SEM001")]
+    [InlineData("true - false;", "SEM001")]
+    [InlineData("10 && 20;", "SEM001")]
+    [InlineData("!42;", "SEM002")]
+    [InlineData("\"hello\" < \"world\";", "SEM001")]
+    public void Analyze_InvalidExpressions_ReturnsExpectedDiagnostic(
+        string source,
+        string expectedCode)
+    {
+        var expression = ParseExpression(source);
+    
+        var result = SemanticAnalyzer.Analyze(expression);
+    
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Diagnostics, d => d.Code == expectedCode);
+    }
+    
+    [Fact]
+    public void Analyze_UnknownIdentifier_DoesNotReportOperatorDiagnostic()
+    {
+        var expression = ParseExpression("unknownVariable + 10;");
+    
+        var result = SemanticAnalyzer.Analyze(expression);
+    
+        Assert.Equal(SemanticType.Unknown, result.Type);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code == "SEM001");
+    }
+    
+    [Fact]
+    public void Analyze_NestedInvalidExpression_PreservesDiagnostic()
+    {
+        var expression = ParseExpression("(10 + true) * 2;");
+    
+        var result = SemanticAnalyzer.Analyze(expression);
+    
+        Assert.Equal(SemanticType.Unknown, result.Type);
+        Assert.Contains(result.Diagnostics, d => d.Code == "SEM001");
+    }
 
     private static ExpressionNode ParseExpression(string source)
     {
