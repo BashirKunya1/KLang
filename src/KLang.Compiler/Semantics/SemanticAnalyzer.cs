@@ -29,6 +29,47 @@ public static class SemanticAnalyzer
         return new ExpressionAnalysisResult(type, diagnostics);
     }
 
+
+    /// <summary>
+    /// Analyzes every statement in a program and collects semantic diagnostics.
+    /// </summary>
+    public static ProgramAnalysisResult Analyze(ProgramNode program)
+    {
+        ArgumentNullException.ThrowIfNull(program);
+    
+        var diagnostics = new List<SemanticDiagnostic>();
+    
+        foreach (var statement in program.Statements)
+        {
+            AnalyzeStatement(statement, diagnostics);
+        }
+    
+        return new ProgramAnalysisResult(diagnostics);
+    }
+    
+    private static void AnalyzeStatement(
+        StatementNode statement,
+        List<SemanticDiagnostic> diagnostics)
+    {
+        switch (statement)
+        {
+            case PrintStatementNode print:
+                AnalyzeExpression(print.Expression, diagnostics);
+                break;
+    
+            case ExpressionStatementNode expressionStatement:
+                AnalyzeExpression(expressionStatement.Expression, diagnostics);
+                break;
+    
+            default:
+                diagnostics.Add(new SemanticDiagnostic(
+                    "SEM003",
+                    $"Semantic analysis does not support statement type '{statement.GetType().Name}'."));
+                break;
+        }
+    }
+
+
     private static SemanticType AnalyzeExpression(
         ExpressionNode expression,
         List<SemanticDiagnostic> diagnostics)
