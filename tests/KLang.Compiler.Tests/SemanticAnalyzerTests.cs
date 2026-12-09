@@ -267,6 +267,75 @@ public sealed class SemanticAnalyzerTests
         Assert.Contains(result.Diagnostics, d => d.Code == "SEM001");
     }
 
+
+    [Fact]
+    public void Analyze_ValidProgram_ReturnsNoDiagnostics()
+    {
+        var program = ParseProgram(
+            """
+            print(10 + 20);
+            print(true && false);
+            print("Hello");
+            """);
+    
+        var result = SemanticAnalyzer.Analyze(program);
+    
+        Assert.True(result.IsValid);
+        Assert.Empty(result.Diagnostics);
+    }
+    
+    [Fact]
+    public void Analyze_ProgramWithOneInvalidExpression_ReturnsDiagnostic()
+    {
+        var program = ParseProgram(
+            """
+            print(10 + true);
+            print("Hello");
+            """);
+    
+        var result = SemanticAnalyzer.Analyze(program);
+    
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Diagnostics, d => d.Code == "SEM001");
+    }
+    
+    [Fact]
+    public void Analyze_ProgramWithMultipleInvalidExpressions_ReturnsAllDiagnostics()
+    {
+        var program = ParseProgram(
+            """
+            print(10 + true);
+            print(!42);
+            print("Hello" < "World");
+            """);
+    
+        var result = SemanticAnalyzer.Analyze(program);
+    
+        Assert.False(result.IsValid);
+        Assert.Equal(3, result.Diagnostics.Count);
+    
+        Assert.Contains(result.Diagnostics, d => d.Code == "SEM001");
+        Assert.Contains(result.Diagnostics, d => d.Code == "SEM002");
+    }
+    
+    [Fact]
+    public void Analyze_EmptyProgram_ReturnsNoDiagnostics()
+    {
+        var program = ParseProgram("");
+    
+        var result = SemanticAnalyzer.Analyze(program);
+    
+        Assert.True(result.IsValid);
+        Assert.Empty(result.Diagnostics);
+    }
+    
+    private static ProgramNode ParseProgram(string source)
+    {
+        var tokens = new Lexer(source).Tokenize();
+        return new Parser(tokens).ParseProgram();
+    }
+
+
     private static ExpressionNode ParseExpression(string source)
     {
         var tokens = new Lexer(source).Tokenize();
